@@ -4,7 +4,7 @@
  * @description Removes annoying stuff from your Discord client. based on the original RemoveChatButtons plugin by Qb, but with more options and better performance. (See the Settings for all the things you can hide!)
  * @author ITESaurabh
  * @authorId 624286432999112704
- * @version 2.0.0
+ * @version 2.0.1
  * @invite RbHwBSd8DN
  * @source https://github.com/ITESaurabh/BetterDiscordPlugins/RemoveChatButtonsRedux
  * @updateUrl https://raw.githubusercontent.com/ITESaurabh/BetterDiscordPlugins/refs/heads/main/RemoveChatButtonsRedux/RemoveChatButtonsRedux.plugin.js
@@ -18,6 +18,36 @@ shell.Popup("It looks like you've mistakenly tried to run me directly. That's no
 @else@*/
 
 const PLUGIN_NAME = "RemoveChatButtonsRedux";
+const PLUGIN_VERSION = "2.0.1";
+
+const CHANGELOG = [
+  {
+    title: "Improvements",
+    type: "improved",
+    items: [
+      "Updated default settings to better reflect what most users actually want hidden.",
+    ],
+  },
+  {
+    title: "Bug Fixes",
+    type: "fixed",
+    items: ["Fixed settings menu UI layout and visual inconsistencies."],
+  },
+  {
+    title: "Initial Redux Release",
+    type: "added",
+    items: [
+      "Rewrote the original RemoveChatButtons plugin from scratch.",
+      "Added support for hiding GIF, Gift, Apps, and Sticker buttons.",
+      "Added Message Actions section: reaction, super reaction, edit, forward buttons.",
+      "Added DM list section: friends, Nitro, shop, quests, seasonal tabs.",
+      "Added Channel List section: public badge, boost bar, invite button.",
+      "Added Voice Panel section: camera, screenshare, activity, soundboard buttons.",
+      "Added Call Screen section: invite, camera, activities, soundboard buttons.",
+      "Added Compatibility section for InvisibleTyping plugin button.",
+    ],
+  },
+];
 
 const DEFAULT_SETTINGS = {
   emojiButton: false,
@@ -25,7 +55,7 @@ const DEFAULT_SETTINGS = {
   gifButton: true,
   giftButton: true,
   attachButton: false,
-  appsButton: false,
+  appsButton: true,
   messageActions: {
     reactionButton: false,
     superReactionButton: false,
@@ -34,15 +64,15 @@ const DEFAULT_SETTINGS = {
   },
   dms: {
     friendsTab: false,
-    premiumTab: true,
+    premiumTab: false,
     snowsgivingTab: false,
-    discordBirthdayTab: true,
-    shopTab: true,
+    discordBirthdayTab: false,
+    shopTab: false,
     questsTab: false,
   },
   channels: {
     publicBadge: false,
-    boostBar: true,
+    boostBar: false,
     inviteButton: false,
   },
   voice: {
@@ -64,11 +94,6 @@ const DEFAULT_SETTINGS = {
 
 const SETTINGS_LAYOUT = [
   {
-    id: "emojiButton",
-    name: "Remove Emoji Button",
-    note: "Removes the Emoji button from the chat.",
-  },
-  {
     id: "stickerButton",
     name: "Remove Sticker Button",
     note: "Removes the Sticker button from the chat.",
@@ -84,14 +109,19 @@ const SETTINGS_LAYOUT = [
     note: 'Removes the "Send a gift" button from the chat.',
   },
   {
-    id: "attachButton",
-    name: "Remove Attach Button",
-    note: "Removes the Attach (+) button from the chat.",
-  },
-  {
     id: "appsButton",
     name: "Remove Apps Button",
     note: "Removes the Apps launcher button from the chat.",
+  },
+  {
+    id: "emojiButton",
+    name: "Remove Emoji Button",
+    note: "Removes the Emoji button from the chat.",
+  },
+  {
+    id: "attachButton",
+    name: "Remove Attach Button",
+    note: "Removes the Attach (+) button from the chat.",
   },
   {
     category: "messageActions",
@@ -251,11 +281,26 @@ module.exports = class RemoveChatButtons {
     this._initModules();
     this._applyStyles();
     this._localeManager?.on("locale", this._onLocaleChange);
+    this._showChangelogIfNeeded();
   }
 
   stop() {
     BdApi.DOM.removeStyle(PLUGIN_NAME);
     this._localeManager?.off("locale", this._onLocaleChange);
+  }
+
+  _showChangelogIfNeeded() {
+    const saved = BdApi.Data.load(PLUGIN_NAME, "versionInfo") ?? {};
+    if (saved.version === PLUGIN_VERSION && saved.hasShownChangelog) return;
+    BdApi.UI.showChangelogModal({
+      title: PLUGIN_NAME + " Changelog",
+      subtitle: `v${PLUGIN_VERSION}`,
+      changes: CHANGELOG,
+    });
+    BdApi.Data.save(PLUGIN_NAME, "versionInfo", {
+      version: PLUGIN_VERSION,
+      hasShownChangelog: true,
+    });
   }
 
   // --- Settings ---
@@ -491,127 +536,45 @@ module.exports = class RemoveChatButtons {
   // --- Settings panel ---
 
   getSettingsPanel() {
-    const panel = document.createElement("div");
-    panel.style.cssText = "padding:8px 0;color:var(--text-normal)";
-
-    const makeSwitch = (getValue, onChange) => {
-      const label = document.createElement("label");
-      label.style.cssText =
-        "position:relative;display:inline-block;width:40px;height:24px;flex-shrink:0;cursor:pointer";
-
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.checked = getValue();
-      input.style.cssText = "opacity:0;width:0;height:0;position:absolute";
-
-      const track = document.createElement("span");
-      const updateTrack = () => {
-        track.style.background = input.checked
-          ? "var(--brand-experiment,#5865f2)"
-          : "var(--background-modifier-accent)";
-        knob.style.transform = input.checked
-          ? "translateX(16px)"
-          : "translateX(0)";
+    const config = SETTINGS_LAYOUT.map((entry) => {
+      if (entry.category) {
+        return {
+          type: "category",
+          id: entry.category,
+          name: entry.name,
+          collapsible: true,
+          shown: false,
+          settings: entry.settings.map((item) => ({
+            type: "switch",
+            id: item.id,
+            name: item.name,
+            note: item.note,
+            value: this.settings[entry.category][item.id],
+          })),
+        };
+      }
+      return {
+        type: "switch",
+        id: entry.id,
+        name: entry.name,
+        note: entry.note,
+        value: this.settings[entry.id],
       };
+    });
 
-      track.style.cssText =
-        "position:absolute;top:0;left:0;right:0;bottom:0;border-radius:24px;transition:.2s";
-
-      const knob = document.createElement("span");
-      knob.style.cssText =
-        "position:absolute;width:18px;height:18px;left:3px;bottom:3px;background:white;border-radius:50%;transition:.2s";
-
-      updateTrack();
-
-      input.addEventListener("change", () => {
-        updateTrack();
-        onChange(input.checked);
+    return BdApi.UI.buildSettingsPanel({
+      settings: config,
+      onChange: (groupId, id, value) => {
+        if (groupId) {
+          this.settings[groupId][id] = value;
+        } else {
+          this.settings[id] = value;
+        }
         this._saveSettings();
         BdApi.DOM.removeStyle(PLUGIN_NAME);
         this._applyStyles();
-      });
-
-      track.append(knob);
-      label.append(input, track);
-      return label;
-    };
-
-    const makeItem = (name, note, getValue, onChange) => {
-      const row = document.createElement("div");
-      row.style.cssText =
-        "display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-radius:4px";
-      row.addEventListener(
-        "mouseenter",
-        () => (row.style.background = "var(--background-modifier-hover)"),
-      );
-      row.addEventListener("mouseleave", () => (row.style.background = ""));
-
-      const info = document.createElement("div");
-      info.style.cssText = "flex:1;margin-right:16px";
-
-      const nameEl = document.createElement("div");
-      nameEl.style.cssText =
-        "font-size:14px;font-weight:600;color:var(--text-normal)";
-      nameEl.textContent = name;
-
-      const noteEl = document.createElement("div");
-      noteEl.style.cssText =
-        "font-size:12px;color:var(--text-muted);margin-top:2px";
-      noteEl.textContent = note;
-
-      info.append(nameEl, noteEl);
-      row.append(info, makeSwitch(getValue, onChange));
-      return row;
-    };
-
-    const makeCategory = (title) => {
-      const wrapper = document.createElement("div");
-      wrapper.style.cssText = "margin-top:16px";
-
-      const header = document.createElement("div");
-      header.style.cssText =
-        "font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--channels-default);padding:4px 16px 6px";
-      header.textContent = title;
-
-      const divider = document.createElement("div");
-      divider.style.cssText =
-        "height:1px;background:var(--background-modifier-accent);margin:0 16px 4px";
-
-      wrapper.append(header, divider);
-      return wrapper;
-    };
-
-    for (const entry of SETTINGS_LAYOUT) {
-      if (entry.category) {
-        const cat = makeCategory(entry.name);
-        for (const item of entry.settings) {
-          cat.append(
-            makeItem(
-              item.name,
-              item.note,
-              () => this.settings[entry.category][item.id],
-              (val) => {
-                this.settings[entry.category][item.id] = val;
-              },
-            ),
-          );
-        }
-        panel.append(cat);
-      } else {
-        panel.append(
-          makeItem(
-            entry.name,
-            entry.note,
-            () => this.settings[entry.id],
-            (val) => {
-              this.settings[entry.id] = val;
-            },
-          ),
-        );
-      }
-    }
-
-    return panel;
+      },
+    });
   }
 };
 /*@end@*/
